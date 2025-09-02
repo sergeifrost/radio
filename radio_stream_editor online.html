@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Проверка потоков радио</title>
+  <style>
+    body { font-family: sans-serif; margin: 20px; background: #111; color: #eee; }
+    input[type="file"] { margin-bottom: 10px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; background: #222; color: #fff; }
+    th, td { border: 1px solid #444; padding: 8px; text-align: left; }
+    th { background-color: #333; cursor: pointer; }
+    tr.valid { background-color: #154f19; }
+    tr.invalid { background-color: #5a1111; }
+    .controls { margin-top: 10px; }
+    .light-show { margin: 20px 0; display: flex; gap: 10px; justify-content: center; }
+    .light {
+      width: 30px; height: 30px; border-radius: 50%; background: gray;
+      box-shadow: 0 0 10px #000; transition: background 0.2s ease, opacity 0.2s ease;
+      opacity: 0.2;
+    }
+  </style>
+</head>
+<body>
+<h1>🎧 Проверка потоков интернет-радио</h1>
+<input type="file" id="fileInput" />
+<div class="controls">
+  <button onclick="saveSelected()">💾 Сохранить выбранные</button>
+  <button onclick="sortBy('name')">Сортировать по названию</button>
+  <button onclick="sortBy('url')">Сортировать по ссылке</button>
+  <button onclick="selectValid(true)">✅ Выбрать рабочие</button>
+  <button onclick="selectValid(false)">❌ Выбрать нерабочие</button>
+</div>
+<div class="light-show">
+  <div class="light" style="background:red"></div>
+  <div class="light" style="background:orange"></div>
+  <div class="light" style="background:yellow"></div>
+  <div class="light" style="background:green"></div>
+  <div class="light" style="background:blue"></div>
+  <div class="light" style="background:purple"></div>
+</div>
+<audio id="player" controls style="width:100%; display:none;"></audio>
+<table id="streamTable">
+  <thead>
+    <tr>
+      <th>Выбрать</th>
+      <th onclick="sortBy('name')">Название станции</th>
+      <th onclick="sortBy('url')">Ссылка</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+<script>
+  const table = document.querySelector("#streamTable tbody");
+  const lights = document.querySelectorAll('.light');
+  const audio = document.getElementById('player');
+  let streams = [];
+  let lightInterval = null;
+
+  document.getElementById("fileInput").addEventListener("change", function (e) {
+    const reader = new FileReader();
+    reader.onload = function () {
+      const lines = reader.result.split("\n");
+      streams = [];
+      for (let line of lines) {
+        const match = line.match(/^(.*?)(https?:\/\/\S+)/);
+        if (match) {
+          const name = match[1].trim() || match[2].trim();
+          const url = match[2].trim();
+          streams.push({ name, url });
+        }
+      }
+      renderTable();
+    };
+    reader.readAsText(e.target.files[0]);
+  });
+
+  function renderTable() {
+    table.innerHTML = "";
+    for (const [i, stream] of streams.entries()) {
+      const row = document.createElement("tr");
+      row.innerHTML = `
+        <td><input type="checkbox" data-index="${i}" /></td>
+        <td contenteditable="true" oninput="streams[${i}].name = this.textContent">${stream.name}</td>
+        <td><a href="#" onclick="playStream('${stream.url}'); return false;">${stream.url}</a></td>
+      `;
+      table.appendChild(row);
+      checkUrlAvailability(stream.url, row);
+    }
+  }
+
+  function checkUrlAvailability(url, row) {
+    fetch(url, { method: 'HEAD', mode: 'no-cors' })
+      .then(() => row.classList.add('valid'))
+      .catch(() => row.classList.add('invalid'));
+  }
+
+  function sortBy(key) {
+    streams.sort((a, b) => a[key].localeCompare(b[key]));
+    renderTable();
+  }
+
+  function saveSelected() {
+    const selected = [...document.querySelectorAll('input[type="checkbox"]')]
+      .filter(cb => cb.checked)
+      .map(cb => streams[cb.dataset.index]);
+    if (!selected.length) return alert("Выберите хотя бы один поток");
+
+    const text = selected.map(s => `${s.name}\t${s.url}\t0`).join("\n");
+    const blob = new Blob([text], { type: "text/plain" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "streams.txt";
+    link.click();
+  }
+
+  function selectValid(valid) {
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+    checkboxes.forEach(cb => {
+      const row = cb.closest('tr');
+      cb.checked = valid ? row.classList.contains('valid') : row.classList.contains('invalid');
+    });
+  }
+
+  function startLightShow() {
+    if (lightInterval) clearInterval(lightInterval);
+    lightInterval = setInterval(() => {
+      lights.forEach(light => {
+        light.style.opacity = Math.random() > 0.5 ? 1 : 0.2;
+      });
+    }, 150);
+  }
+
+  function stopLightShow() {
+    clearInterval(lightInterval);
+    lights.forEach(light => light.style.opacity = 0.2);
+  }
+
+  function playStream(url) {
+    audio.src = url;
+    audio.play().then(() => {
+      audio.style.display = 'block';
+      startLightShow();
+    }).catch(err => alert("Ошибка воспроизведения: " + err));
+  }
+
+  audio.addEventListener('pause', stopLightShow);
+  audio.addEventListener('ended', stopLightShow);
+</script>
+</body>
+</html>
